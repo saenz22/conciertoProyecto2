@@ -24,6 +24,7 @@ constraint
 constraint
   forall(i in 1..M)(
     not (conciertoX = ciudadX[i] /\ conciertoY = ciudadY[i])
+    /\ distancia[i] >= 1
   );
 
 constraint distanciaMaxima = max(distancia);
@@ -35,6 +36,10 @@ solve minimize (distanciaMaxima * (2 * N + 2)) + rango;
 output [
   "concierto = (", show(conciertoX), ", ", show(conciertoY), ")\n",
   "distancia maxima = ", show(distanciaMaxima), "\n",
+  "distancia minima = ", show(distanciaMinima), "\n",
   "rango = ", show(rango), "\n",
-  "distancias = ", show(distancia), "\n"
+  "distancias:\n"
+] ++ [
+  "  " ++ nombres[i] ++ ": " ++ show(distancia[i]) ++ "\n"
+  | i in 1..M
 ];

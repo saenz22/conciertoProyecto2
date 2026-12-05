@@ -30,8 +30,8 @@ class Aplicacion:
         # Entrada: raiz, la ventana Tk que contiene la aplicación.
         self.raiz = raiz
         self.raiz.title("Ubicador de concierto")
-        self.raiz.geometry("1000x640")
-        self.raiz.minsize(800, 520)
+        self.raiz.geometry("1020x660")
+        self.raiz.minsize(840, 560)
         self.raiz.configure(bg=FONDO)
         self._configurar_estilos()
         self.construir_widgets()
@@ -53,6 +53,19 @@ class Aplicacion:
             background=TARJETA,
             foreground=TEXTO_SECUNDARIO,
             font=("Segoe UI", 9, "bold"),
+        )
+        estilo.configure(
+            "Guia.TLabel",
+            background=FONDO,
+            foreground=TEXTO_SECUNDARIO,
+            font=("Segoe UI", 8),
+            padding=(8, 6),
+        )
+        estilo.configure(
+            "Resumen.TLabel",
+            background=TARJETA,
+            foreground=TEXTO_SECUNDARIO,
+            font=("Segoe UI", 9),
         )
         estilo.configure(
             "Primario.TButton",
@@ -140,15 +153,34 @@ class Aplicacion:
         tarjeta_entrada = self._crear_tarjeta(panel_izquierdo)
         tarjeta_entrada.grid(row=0, column=0, sticky="nsew", pady=(0, 10))
         tarjeta_entrada.columnconfigure(0, weight=1)
-        tarjeta_entrada.rowconfigure(1, weight=1)
+        tarjeta_entrada.rowconfigure(2, weight=1)
         ttk.Label(
             tarjeta_entrada,
             text="ENTRADA",
             style="Panel.TLabel",
-        ).grid(row=0, column=0, sticky="w", padx=14, pady=(12, 8))
+        ).grid(row=0, column=0, sticky="w", padx=14, pady=(12, 6))
+        self.guia_entrada = ttk.Label(
+            tarjeta_entrada,
+            text=(
+                "Formato: Línea 1: N (tamaño)  |  Línea 2: M (ciudades)  |  "
+                "M líneas: Nombre X Y\n"
+                "Ejemplo: 12  ↵  5  ↵  Palmira 2 3  ↵  Cali 10 2  "
+                "(nombres sin espacios)"
+            ),
+            style="Guia.TLabel",
+            justify="left",
+            wraplength=420,
+        )
+        self.guia_entrada.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 8))
+        self.guia_entrada.bind(
+            "<Configure>",
+            lambda evento: evento.widget.configure(
+                wraplength=max(240, evento.width - 16)
+            ),
+        )
 
         entrada_contenido = ttk.Frame(tarjeta_entrada, style="App.TFrame")
-        entrada_contenido.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
+        entrada_contenido.grid(row=2, column=0, sticky="nsew", padx=12, pady=(0, 12))
         entrada_contenido.columnconfigure(0, weight=1)
         entrada_contenido.rowconfigure(0, weight=1)
         entrada_contenido.columnconfigure(1, weight=0)
@@ -183,18 +215,34 @@ class Aplicacion:
             yscrollcommand=entrada_scroll.set,
             xscrollcommand=entrada_scroll_x.set,
         )
+        self.entrada.bind("<Control-a>", self._seleccionar_todo)
+        self.entrada.bind("<Control-A>", self._seleccionar_todo)
 
         tarjeta_resumen = self._crear_tarjeta(panel_izquierdo)
         tarjeta_resumen.grid(row=1, column=0, sticky="nsew")
         tarjeta_resumen.columnconfigure(0, weight=1)
         tarjeta_resumen.rowconfigure(1, weight=1)
+        encabezado_resumen = tk.Frame(tarjeta_resumen, bg=TARJETA)
+        encabezado_resumen.grid(row=0, column=0, sticky="ew", padx=14, pady=(12, 8))
+        encabezado_resumen.columnconfigure(0, weight=1)
         ttk.Label(
-            tarjeta_resumen,
+            encabezado_resumen,
             text="INTERPRETACIÓN",
             style="Panel.TLabel",
-        ).grid(row=0, column=0, sticky="w", padx=14, pady=(12, 8))
+        ).grid(row=0, column=0, sticky="w")
+        self.resumen_instancia = ttk.Label(
+            encabezado_resumen,
+            text="Sin datos cargados",
+            style="Resumen.TLabel",
+        )
+        self.resumen_instancia.grid(row=0, column=1, sticky="e")
+
+        tabla_contenido = tk.Frame(tarjeta_resumen, bg=TARJETA)
+        tabla_contenido.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
+        tabla_contenido.columnconfigure(0, weight=1)
+        tabla_contenido.rowconfigure(0, weight=1)
         self.tabla = ttk.Treeview(
-            tarjeta_resumen,
+            tabla_contenido,
             columns=("nombre", "x", "y"),
             show="headings",
             height=5,
@@ -205,7 +253,14 @@ class Aplicacion:
         self.tabla.column("nombre", anchor="w", width=150)
         self.tabla.column("x", anchor="center", width=55, stretch=False)
         self.tabla.column("y", anchor="center", width=55, stretch=False)
-        self.tabla.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
+        self.tabla.grid(row=0, column=0, sticky="nsew")
+        tabla_scroll = ttk.Scrollbar(
+            tabla_contenido,
+            orient="vertical",
+            command=self.tabla.yview,
+        )
+        tabla_scroll.grid(row=0, column=1, sticky="ns")
+        self.tabla.configure(yscrollcommand=tabla_scroll.set)
 
         tarjeta_codigo = self._crear_tarjeta(cuerpo)
         tarjeta_codigo.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
@@ -252,24 +307,28 @@ class Aplicacion:
             yscrollcommand=codigo_scroll.set,
             xscrollcommand=codigo_scroll_x.set,
         )
+        self.salida.bind("<Control-a>", self._seleccionar_todo)
+        self.salida.bind("<Control-A>", self._seleccionar_todo)
 
         barra = ttk.Frame(contenedor, style="App.TFrame")
         barra.grid(row=2, column=0, sticky="ew", pady=(16, 0))
         barra.columnconfigure(0, weight=1)
+        acciones_izq = ttk.Frame(barra, style="App.TFrame")
+        acciones_izq.grid(row=0, column=0, sticky="w")
         ttk.Button(
-            barra,
+            acciones_izq,
             text="Cargar ejemplo",
             style="Secundario.TButton",
             cursor="hand2",
             command=self.cargar_ejemplo,
-        ).grid(row=0, column=0, sticky="w")
+        ).grid(row=0, column=0, padx=(0, 8))
         ttk.Button(
-            barra,
+            acciones_izq,
             text="Limpiar",
             style="Secundario.TButton",
             cursor="hand2",
             command=self.limpiar,
-        ).grid(row=0, column=0, sticky="w", padx=(142, 0))
+        ).grid(row=0, column=1)
         ttk.Button(
             barra,
             text="Solucionar",
@@ -355,6 +414,10 @@ class Aplicacion:
                 "end",
                 values=(ciudad.nombre, ciudad.x, ciudad.y),
             )
+        self.resumen_instancia.configure(
+            text=f"N = {instancia.n}  |  M = {instancia.m}",
+            foreground=PRIMARIO,
+        )
         self._actualizar_estado(
             f"Entrada válida: N = {instancia.n}, M = {instancia.m}.",
             EXITO,
@@ -378,6 +441,10 @@ class Aplicacion:
         # Entrada: errores, lista de mensajes u objetos convertibles a texto.
         self.mostrar_codigo("")
         self.tabla.delete(*self.tabla.get_children())
+        self.resumen_instancia.configure(
+            text="Entrada con errores",
+            foreground=ERROR,
+        )
         detalle = "\n".join(str(error) for error in errores)
         self._actualizar_estado(
             f"Error: {errores[0]}" if errores else "Error de entrada.",
@@ -393,6 +460,7 @@ class Aplicacion:
             return
         self.raiz.clipboard_clear()
         self.raiz.clipboard_append(codigo)
+        self.raiz.update_idletasks()
         self._actualizar_estado("Código copiado al portapapeles.", EXITO)
 
     def cargar_ejemplo(self) -> None:
@@ -402,6 +470,10 @@ class Aplicacion:
         self.entrada.insert("1.0", ejemplo)
         self.mostrar_codigo("")
         self.tabla.delete(*self.tabla.get_children())
+        self.resumen_instancia.configure(
+            text="Sin datos cargados",
+            foreground=TEXTO_SECUNDARIO,
+        )
         self._actualizar_estado("Ejemplo cargado.", TEXTO_SECUNDARIO)
 
     def limpiar(self) -> None:
@@ -409,7 +481,20 @@ class Aplicacion:
         self.entrada.delete("1.0", "end")
         self.mostrar_codigo("")
         self.tabla.delete(*self.tabla.get_children())
+        self.resumen_instancia.configure(
+            text="Sin datos cargados",
+            foreground=TEXTO_SECUNDARIO,
+        )
         self._actualizar_estado("Estado: listo", TEXTO_SECUNDARIO)
+
+    @staticmethod
+    def _seleccionar_todo(evento) -> str:
+        # Selecciona todo el texto del widget Text (incluso si es de solo lectura).
+        widget = evento.widget
+        widget.tag_add("sel", "1.0", "end-1c")
+        widget.mark_set("insert", "end-1c")
+        widget.see("insert")
+        return "break"
 
     def _actualizar_estado(self, texto: str, color: str) -> None:
         # Actualiza el mensaje de estado de la ventana.

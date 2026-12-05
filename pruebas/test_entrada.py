@@ -34,6 +34,20 @@ class PruebasParsearEntrada(unittest.TestCase):
         with self.assertRaisesRegex(ErrorEntrada, "entero válido"):
             parsear_entrada("diez\n1\nA 1 1")
 
+    def test_rechaza_entero_con_guion_bajo_o_unicode(self) -> None:
+        # Comprueba que se rechazan enteros no estrictos como 1_2 o dígitos Unicode.
+        with self.assertRaisesRegex(ErrorEntrada, "entero válido"):
+            parsear_entrada("1_2\n1\nA 1 1")
+        with self.assertRaisesRegex(ErrorEntrada, "entero válido"):
+            parsear_entrada("١٢\n1\nA 1 1")
+
+    def test_reporta_linea_en_blanco_en_m_o_ciudades(self) -> None:
+        # Comprueba que una línea en blanco en M o entre ciudades reporta la línea exacta.
+        with self.assertRaisesRegex(ErrorEntrada, "línea 2 está en blanco"):
+            parsear_entrada("10\n\nA 1 1")
+        with self.assertRaisesRegex(ErrorEntrada, "línea 4 está en blanco"):
+            parsear_entrada("10\n2\nA 1 1\n\nB 2 2")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import re
 
 
 class ErrorEntrada(Exception):
@@ -70,12 +71,20 @@ def parsear_entrada(texto: str) -> Instancia:
         raise ErrorEntrada("La línea 1 debe contener el tamaño N.")
     if len(lineas) < 2:
         raise ErrorEntrada("Falta la línea 2 con el número de ciudades M.")
+    if lineas[1].strip() == "":
+        raise ErrorEntrada(
+            "La línea 2 está en blanco; debe contener el número de ciudades M."
+        )
 
     n = _leer_entero(lineas[0].strip(), "N", 1)
     m = _leer_entero(lineas[1].strip(), "M", 2)
 
     if m < 1:
         raise ErrorEntrada("La línea 2 debe contener M mayor o igual que 1.")
+
+    for indice, linea in enumerate(lineas[2:], start=3):
+        if linea.strip() == "":
+            raise ErrorEntrada(f"La línea {indice} está en blanco.")
 
     if len(lineas) - 2 != m:
         raise ErrorEntrada(
@@ -85,9 +94,6 @@ def parsear_entrada(texto: str) -> Instancia:
 
     ciudades = []
     for indice, linea in enumerate(lineas[2:], start=3):
-        if linea.strip() == "":
-            raise ErrorEntrada(f"La línea {indice} está en blanco.")
-
         campos = linea.split()
         if len(campos) != 3:
             raise ErrorEntrada(
@@ -109,10 +115,9 @@ def _leer_entero(valor: str, campo: str, numero_linea: int) -> int:
     # Hace: intenta convertir el valor a entero.
     # Devuelve: el entero leído.
     # Lanza: ErrorEntrada si la conversión falla.
-    try:
-        return int(valor)
-    except ValueError as error:
+    if not re.fullmatch(r"[+-]?[0-9]+", valor):
         raise ErrorEntrada(
             f"La línea {numero_linea} debe contener un entero válido en {campo}; "
             f"se recibió '{valor}'."
-        ) from error
+        )
+    return int(valor)

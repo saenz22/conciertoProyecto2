@@ -75,13 +75,17 @@ def generar_minizinc(instancia: Instancia, plantilla: str) -> str:
         "__NOMBRES__": formatear_arreglo_texto(nombres),
     }
 
-    codigo = plantilla
-    for marcador, valor in reemplazos.items():
-        codigo = codigo.replace(marcador, valor)
-
-    marcadores = sorted(set(re.findall(r"__[A-Z]+__", codigo)))
-    if marcadores:
+    patron_marcador = re.compile(r"__[A-Z]+__")
+    desconocidos = sorted(
+        {
+            marcador
+            for marcador in patron_marcador.findall(plantilla)
+            if marcador not in reemplazos
+        }
+    )
+    if desconocidos:
         raise ValueError(
-            "Quedaron marcadores sin reemplazar: " + ", ".join(marcadores)
+            "Quedaron marcadores sin reemplazar: " + ", ".join(desconocidos)
         )
-    return codigo
+
+    return patron_marcador.sub(lambda match: reemplazos[match.group(0)], plantilla)

@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from entrada import Ciudad, Instancia
 from tools.solucionVoraz import resolver_fuerza_bruta
-from validacion import validar
+from validacion import MAX_N_MINIZINC, validar
 
 
 # Pruebas de las reglas que determinan si una instancia es válida.
@@ -57,6 +57,23 @@ class PruebasValidacion(unittest.TestCase):
         self.assertTrue(all(
             punto not in {(1, 1)} for punto in puntos
         ))
+
+    def test_no_genera_rango_invertido_cuando_n_menor_que_uno(self) -> None:
+        # Comprueba que cuando N < 1 no reporta rangos invertidos tipo 'entre 0 y -5'.
+        errores = validar(Instancia(n=-5, ciudades=(Ciudad("A", 0, 0),)))
+        self.assertTrue(any("mayor o igual que 1" in error for error in errores))
+        self.assertFalse(any("entre 0 y -5" in error for error in errores))
+
+    def test_rechaza_n_sobre_limite_minizinc(self) -> None:
+        # Comprueba que se rechaza N por encima del tope de 32 bits y acepta el límite exacto.
+        self.assertEqual(
+            validar(Instancia(n=MAX_N_MINIZINC, ciudades=(Ciudad("A", 0, 0),))),
+            [],
+        )
+        errores = validar(
+            Instancia(n=MAX_N_MINIZINC + 1, ciudades=(Ciudad("A", 0, 0),))
+        )
+        self.assertTrue(any("desbordamiento" in error for error in errores))
 
 
 if __name__ == "__main__":
