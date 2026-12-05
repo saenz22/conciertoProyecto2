@@ -1,4 +1,4 @@
-from entrada import Instancia
+from entrada import Ciudad, Instancia
 
 
 def validar(instancia: Instancia) -> list:
@@ -21,39 +21,43 @@ def validar(instancia: Instancia) -> list:
     errores = []
 
     if instancia.n < 1:
-        errores.append("N debe ser al menos 1.")
+        errores.append("N debe ser mayor o igual que 1.")
 
     if instancia.m < 1:
-        errores.append("Debe haber al menos una ciudad (M >= 1).")
+        errores.append("M debe ser mayor o igual que 1.")
 
-    nombres_vistos = set()
-    coordenadas_vistas = set()
+    puntos = set()
+    nombres = set()
+    for indice, ciudad in enumerate(instancia.ciudades, start=1):
+        if not ciudad.nombre or ciudad.nombre.strip() == "":
+            errores.append(f"La ciudad {indice} debe tener nombre.")
+        elif ciudad.nombre in nombres:
+            errores.append(f"El nombre de ciudad '{ciudad.nombre}' está repetido.")
+        nombres.add(ciudad.nombre)
 
-    for ciudad in instancia.ciudades:
-        if not (0 <= ciudad.x <= instancia.n and 0 <= ciudad.y <= instancia.n):
+        if ciudad.x < 0 or ciudad.x > instancia.n:
             errores.append(
-                f"La ciudad {ciudad.nombre!r} ({ciudad.x}, {ciudad.y}) "
-                f"está fuera del cuadrado [0, {instancia.n}]."
+                f"La ciudad '{ciudad.nombre}' tiene X = {ciudad.x}; "
+                f"debe estar entre 0 y {instancia.n}."
+            )
+        if ciudad.y < 0 or ciudad.y > instancia.n:
+            errores.append(
+                f"La ciudad '{ciudad.nombre}' tiene Y = {ciudad.y}; "
+                f"debe estar entre 0 y {instancia.n}."
             )
 
-        if ciudad.nombre in nombres_vistos:
-            errores.append(f"El nombre de ciudad {ciudad.nombre!r} está repetido.")
-        else:
-            nombres_vistos.add(ciudad.nombre)
-
-        coordenadas = (ciudad.x, ciudad.y)
-        if coordenadas in coordenadas_vistas:
+        punto = (ciudad.x, ciudad.y)
+        if punto in puntos:
             errores.append(
-                f"Hay más de una ciudad en el punto "
-                f"({ciudad.x}, {ciudad.y})."
+                f"Hay ciudades repetidas en la posición ({ciudad.x}, {ciudad.y})."
             )
-        else:
-            coordenadas_vistas.add(coordenadas)
+        puntos.add(punto)
 
-    if instancia.n >= 1 and instancia.m >= (instancia.n + 1) ** 2:
+    cantidad_puntos = (instancia.n + 1) * (instancia.n + 1)
+    if instancia.m >= cantidad_puntos:
         errores.append(
-            "No queda ningún punto libre: M debe ser menor que "
-            "(N + 1)^2."
+            "No existe ningún punto libre para el concierto: todas las "
+            f"{cantidad_puntos} posiciones están ocupadas."
         )
 
     return errores

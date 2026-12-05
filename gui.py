@@ -397,7 +397,7 @@ class Aplicacion:
 
     def cargar_ejemplo(self) -> None:
         # Carga un ejemplo en el formulario y borra el resultado anterior.
-        ejemplo = "12\n5\nCentro 2 3\nNorte 6 10\nSur 9 2\nEste 11 7\nOeste 1 11"
+        ejemplo = "12\n5\nPalmira 2 3\nCali 10 2\nBuga 11 0\nTulua 0 3\nRioFrio 1 2"
         self.entrada.delete("1.0", "end")
         self.entrada.insert("1.0", ejemplo)
         self.mostrar_codigo("")

@@ -1,12 +1,10 @@
-# Es el modelo de la entrada de datos, contiene los atributos y métodos necesarios para manejar la información de entrada.
-# También contiene el parser
-
 from dataclasses import dataclass
 
 
 class ErrorEntrada(Exception):
-    # Se lanza cuando el texto de entrada no tiene el formato esperado.
+    # Indica que el texto no cumple el formato de entrada.
     pass
+
 
 @dataclass(frozen=True)
 class Ciudad:
@@ -29,7 +27,7 @@ class Instancia:
     #     n: lado del cuadrado que representa al departamento (en km).
     #     ciudades: tupla de Ciudad, en el orden en que se leyeron.
     n: int
-    ciudades: tuple
+    ciudades: tuple["Ciudad", ...]
 
     @property
     def m(self) -> int:
@@ -49,75 +47,72 @@ def parsear_entrada(texto: str) -> Instancia:
     #     texto: contenido completo del TextArea.
     #
     # Returns:
-    #     La Instancia leída (todavía sin validar reglas de negocio).
+    #     Instancia: datos de la entrada sin validar las reglas de negocio.
     #
     # Raises:
     #     ErrorEntrada: si faltan líneas, algún número no es entero, o una
     #         línea de ciudad no tiene exactamente 3 campos. El mensaje debe
     #         indicar el número de línea problemática.
     #
-    # Las líneas en blanco se ignoran, conservando su posición original para
-    # los mensajes de error. Los nombres deben ser una sola palabra.
-    lineas = [
-        (numero, contenido.strip())
-        for numero, contenido in enumerate(texto.splitlines(), start=1)
-        if contenido.strip()
-    ]
+    # Las líneas en blanco no son válidas. Los nombres de ciudad deben tener
+    # un solo campo, sin espacios.
+    if not isinstance(texto, str):
+        raise ErrorEntrada("La entrada debe ser texto.")
+
+    lineas = texto.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    while lineas and lineas[-1].strip() == "":
+        lineas.pop()
 
     if not lineas:
-        raise ErrorEntrada("Línea 1: falta el valor de N.")
+        raise ErrorEntrada("La entrada está vacía.")
 
-    numero_n, texto_n = lineas[0]
-    try:
-        n = int(texto_n)
-    except ValueError as error:
-        raise ErrorEntrada(
-            f"Línea {numero_n}: N debe ser un número entero."
-        ) from error
-
+    if lineas[0].strip() == "":
+        raise ErrorEntrada("La línea 1 debe contener el tamaño N.")
     if len(lineas) < 2:
-        raise ErrorEntrada("Línea 2: falta el valor de M.")
+        raise ErrorEntrada("Falta la línea 2 con el número de ciudades M.")
 
-    numero_m, texto_m = lineas[1]
-    try:
-        m = int(texto_m)
-    except ValueError as error:
-        raise ErrorEntrada(
-            f"Línea {numero_m}: M debe ser un número entero."
-        ) from error
+    n = _leer_entero(lineas[0].strip(), "N", 1)
+    m = _leer_entero(lineas[1].strip(), "M", 2)
 
-    cantidad_ciudades_esperada = max(m, 0)
-    lineas_ciudades = lineas[2:]
-    if len(lineas_ciudades) < cantidad_ciudades_esperada:
-        numero_faltante = len(texto.splitlines()) + 1
+    if m < 1:
+        raise ErrorEntrada("La línea 2 debe contener M mayor o igual que 1.")
+
+    if len(lineas) - 2 != m:
         raise ErrorEntrada(
-            f"Línea {numero_faltante}: faltan ciudades; "
-            f"se esperaban {cantidad_ciudades_esperada}."
-        )
-    if len(lineas_ciudades) > cantidad_ciudades_esperada:
-        numero_extra = lineas_ciudades[cantidad_ciudades_esperada][0]
-        raise ErrorEntrada(
-            f"Línea {numero_extra}: hay más ciudades de las indicadas por M."
+            f"La línea 2 indica M = {m}, pero se encontraron "
+            f"{len(lineas) - 2} líneas de ciudades."
         )
 
     ciudades = []
-    for numero, linea in lineas_ciudades:
+    for indice, linea in enumerate(lineas[2:], start=3):
+        if linea.strip() == "":
+            raise ErrorEntrada(f"La línea {indice} está en blanco.")
+
         campos = linea.split()
         if len(campos) != 3:
             raise ErrorEntrada(
-                f"Línea {numero}: cada ciudad debe tener exactamente "
-                "3 campos (nombre, x, y)."
+                f"La línea {indice} debe tener exactamente: nombre x y."
             )
 
-        nombre, texto_x, texto_y = campos
-        try:
-            x = int(texto_x)
-            y = int(texto_y)
-        except ValueError as error:
-            raise ErrorEntrada(
-                f"Línea {numero}: las coordenadas x e y deben ser "
-                "números enteros."
-            ) from error
-        ciudades.append(Ciudad(nombre, x, y))
+        nombre = campos[0]
+        x = _leer_entero(campos[1], "X", indice)
+        y = _leer_entero(campos[2], "Y", indice)
+        ciudades.append(Ciudad(nombre=nombre, x=x, y=y))
 
-    return Instancia(n, tuple(ciudades))
+    return Instancia(n=n, ciudades=tuple(ciudades))
+
+
+def _leer_entero(valor: str, campo: str, numero_linea: int) -> int:
+    # Lee un entero y genera un mensaje de error con su posición.
+    #
+    # Recibe: valor textual, nombre del campo y número de línea.
+    # Hace: intenta convertir el valor a entero.
+    # Devuelve: el entero leído.
+    # Lanza: ErrorEntrada si la conversión falla.
+    try:
+        return int(valor)
+    except ValueError as error:
+        raise ErrorEntrada(
+            f"La línea {numero_linea} debe contener un entero válido en {campo}; "
+            f"se recibió '{valor}'."
+        ) from error
