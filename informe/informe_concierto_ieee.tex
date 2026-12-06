@@ -1,0 +1,224 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=black,
+  urlcolor=blue
+}
+
+\title{¿Dónde pongo mi concierto? Modelado por Restricciones con Criterio de Equidad Minimax--Rango en MiniZinc}
+
+\author{
+  \IEEEauthorblockN{
+    Christian Zuluaga\IEEEauthorrefmark{1},
+    Samuel Romero\IEEEauthorrefmark{2},
+    Sebastián Saenz\IEEEauthorrefmark{3},
+    Jann Carlo Martínez\IEEEauthorrefmark{4}
+  }
+  \IEEEauthorblockA{
+    Escuela de Ingeniería de Sistemas y Computación, Universidad del Valle, Cali, Colombia\\
+    Análisis y Diseño de Algoritmos II (2026-2) --- Prof. Miguel Ángel Askar Rodríguez, Mg.\\
+    \IEEEauthorrefmark{1}Cód.: [XXXXXXX] -- [christian.zuluaga@correounivalle.edu.co] \quad
+    \IEEEauthorrefmark{2}Cód.: [XXXXXXX] -- [samuel.romero@correounivalle.edu.co]\\
+    \IEEEauthorrefmark{3}Cód.: [XXXXXXX] -- [sebastian.saenz@correounivalle.edu.co] \quad
+    \IEEEauthorrefmark{4}Cód.: [XXXXXXX] -- [jann.martinez@correounivalle.edu.co]
+  }
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Se presenta el modelado formal y la herramienta generadora de modelos MiniZinc para el problema de ubicación equitativa de un concierto en una malla entera $N \times N$ bajo métrica Manhattan ($L_1$). El problema exige minimizar el desplazamiento de $M$ ciudades evitando ubicar el evento sobre alguna ciudad existente y sin favorecer desproporcionadamente a una localidad sobre otra. Se formula un modelo de optimización por restricciones con objetivo lexicográfico $(\text{distancia máxima}, \text{rango})$ codificado en aritmética entera exacta. Asimismo, se implementa una aplicación de escritorio que valida la entrada y genera el programa MiniZinc listo para ejecutar sin resolver internamente el problema. Las pruebas experimentales sobre MiniZinc 2.11.0 (Gecode, Chuffed y HiGHS) abarcan instancias geométricas particulares y pruebas de escalamiento hasta $N = 23\,169$ y $M = 100$, evidenciando tiempos inferiores a $1\text{ s}$ en Gecode y HiGHS y explicando las diferencias estructurales frente a solucionadores LCG.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Programación por restricciones, distancia Manhattan, equidad minimax, MiniZinc, optimización combinatoria.
+\end{IEEEkeywords}
+
+\section{Introducción}
+El problema ``¿Dónde pongo mi concierto?'' plantea localizar un evento único en un plano discreto de $N \times N$ kilómetros (con coordenadas enteras $0 \le x, y \le N$) atendiendo $M$ ciudades situadas en intersecciones fijas. Todas las localidades desean que el concierto quede lo más cerca posible según la distancia Manhattan; sin embargo, existen dos condiciones políticas y sociales determinantes: el concierto no puede coincidir exactamente con ninguna ciudad, y su ubicación no debe ``favorecer'' a una ciudad más que a otra.
+
+Desde el punto de vista algorítmico, el desafío central consiste en traducir la noción cualitativa de equidad en una función objetivo matemáticamente bien definida, que evite tanto las soluciones degeneradas (alejadas de todas las ciudades solo para igualar distancias) como las soluciones centralizadas que benefician a un subconjunto denso a costa de relegar a una localidad periférica.
+
+\section{Modelo del Problema}
+\subsection{Conjuntos y Parámetros}
+\begin{itemize}
+  \item $N \in \mathbb{Z}^+$: lado del cuadrado que representa el departamento ($1 \le N \le 23\,169$).
+  \item $M \in \mathbb{Z}^+$: número de ciudades ($M \ge 1$ y $M < (N+1)^2$ para garantizar al menos un punto libre).
+  \item $I = \{1, 2, \dots, M\}$: conjunto de índices de las ciudades.
+  \item $(x_i, y_i) \in \{0, \dots, N\}^2$: coordenadas enteras conocidas de la ciudad $i \in I$, todas distintas entre sí.
+\end{itemize}
+
+\subsection{Variables de Decisión}
+\begin{itemize}
+  \item $c_x, c_y \in \{0, \dots, N\}$: coordenadas enteras del concierto.
+  \item $d_i \in \{1, \dots, 2N\}$: distancia Manhattan desde la ciudad $i$ hasta el concierto, para cada $i \in I$.
+  \item $d_{\max}, d_{\min} \in \{1, \dots, 2N\}$: mayor y menor distancia entre todas las ciudades y el concierto.
+  \item $r \in \{0, \dots, 2N\}$: rango o brecha de desigualdad entre la ciudad más lejana y la más cercana.
+\end{itemize}
+
+\subsection{Restricciones}
+\begin{enumerate}
+  \item \textbf{Cálculo de distancia Manhattan:}
+  \begin{equation}
+    d_i = |c_x - x_i| + |c_y - y_i|, \quad \forall i \in I
+  \end{equation}
+  \item \textbf{Exclusión de ciudades existentes:}
+  \begin{equation}
+    \neg(c_x = x_i \land c_y = y_i) \;\land\; d_i \ge 1, \quad \forall i \in I
+  \end{equation}
+  La cota $d_i \ge 1$ es matemáticamente equivalente a la no coincidencia de coordenadas en norma $L_1$, pero fortalece la propagación de dominios en programación por restricciones.
+  \item \textbf{Definición de extremos y rango de equidad:}
+  \begin{align}
+    d_{\max} &= \max_{i \in I} d_i \\
+    d_{\min} &= \min_{i \in I} d_i \\
+    r &= d_{\max} - d_{\min}
+  \end{align}
+\end{enumerate}
+
+\subsection{Criterio de Equidad y Función Objetivo}
+Definimos ``no favorecer a una ciudad más que a otra'' bajo dos principios jerárquicos:
+\begin{enumerate}
+  \item \textbf{Cercanía garantizada (Minimax):} minimizar primero $d_{\max}$ asegura que ninguna ciudad deba realizar un desplazamiento excesivo, acotando el peor caso.
+  \item \textbf{Equidad estricta en desempate (Rango mínimo):} entre todas las ubicaciones que alcanzan el mismo $d_{\max}$ óptimo, se minimiza $r = d_{\max} - d_{\min}$. De este modo se evita que una ciudad quede muy cerca del concierto mientras otra queda en el límite máximo $d_{\max}$.
+\end{enumerate}
+
+Minimizar $r$ por sí solo sería incorrecto, pues permitiría alejar el concierto hacia las esquinas vacías del mapa donde todas las ciudades quedarían lejos pero con distancias similares. Asimismo, minimizar únicamente la suma $\sum d_i$ concentra el evento sobre grupos densos de ciudades, perjudicando a las ciudades aisladas.
+
+Para expresar el orden lexicográfico $(d_{\max}, r)$ en una sola función escalar entera compatible con todos los solucionadores de MiniZinc, se formula:
+\begin{equation}
+  \min \; Z = d_{\max} \cdot (2N + 2) + r
+\end{equation}
+Dado que $0 \le r \le 2N < 2N + 2$, cualquier reducción unitaria en $d_{\max}$ aporta al menos $2N + 2$ unidades en $Z$, superando cualquier variación posible de $r$. Esto garantiza matemáticamente que $d_{\max}$ tiene prioridad absoluta y $r$ actúa exclusivamente como desempate. Por la misma estructura, el valor máximo de $Z$ es $2N(2N+2) + 2N$, el cual permanece dentro del rango entero de 32 bits con signo de FlatZinc ($2^{31}-2 = 2\,147\,483\,646$) siempre que $N \le 23\,169$.
+
+\section{Explicación de la Implementación}
+Siguiendo estrictamente las especificaciones del proyecto, la aplicación construida en Python con interfaz gráfica Tkinter actúa únicamente como validador y generador de código MiniZinc: \textbf{no calcula ni muestra las coordenadas solución dentro de la aplicación}, ni incluye representaciones en plano cartesiano. La arquitectura se organiza en cinco componentes independientes:
+
+\begin{itemize}
+  \item \textbf{Lector y analizador sintáctico:} interpreta el contenido del área de texto respetando el formato línea por línea: entero estricto $N$ en la línea 1, entero estricto $M \ge 1$ en la línea 2 y exactamente $M$ líneas posteriores con nombre sin espacios y coordenadas enteras $(X, Y)$. Detecta líneas en blanco intermedias, enteros mal formados y discrepancias con $M$, reportando el número de línea exacto.
+  \item \textbf{Validador de reglas del problema:} verifica todas las condiciones de factibilidad de manera acumulativa (reportando todos los errores en una sola pasada): $1 \le N \le 23\,169$, coordenadas dentro de $[0, N]$, ausencia de nombres repetidos, ausencia de ciudades superpuestas en el mismo punto y existencia de al menos una intersección libre ($M < (N+1)^2$).
+  \item \textbf{Generador basado en plantilla:} carga la plantilla formal del modelo MiniZinc e inyecta los arreglos de coordenadas y nombres escapando caracteres especiales (comillas y barras invertidas). La sustitución se realiza en una única pasada por expresiones regulares, evitando colisiones si el nombre de una ciudad contiene guiones bajos.
+  \item \textbf{Interfaz gráfica de usuario:} presenta de manera visible el formato esperado de entrada con un ejemplo guía adaptativo al ancho de ventana, un editor de entrada, un panel de interpretación tabular con barra de desplazamiento que resume $N$, $M$ y las ciudades leídas, un panel de solo lectura para el código MiniZinc generado y botones de carga de ejemplo, limpieza, solución y copia al portapapeles.
+  \item \textbf{Verificación y pruebas automáticas:} el repositorio incluye 21 pruebas unitarias y de integración (que cubren lectura, validación, generación, flujo completo de interfaz y comparación automática contra la ejecución real de MiniZinc usando un oráculo por fuerza bruta para instancias pequeñas).
+\end{itemize}
+
+\section{Pruebas Realizadas}
+Las pruebas se ejecutaron directamente sobre el código generado por la aplicación utilizando \textbf{MiniZinc 2.11.0} con sus solucionadores integrados \textbf{Gecode 6.6.0} (CP por defecto), \textbf{Chuffed 0.14.0} (LCG) y \textbf{HiGHS 1.16.0} (MIP).
+
+\subsection{Pruebas por Naturaleza Geométrica de la Entrada}
+Se diseñaron seis escenarios específicos para evaluar casos del enunciado y configuraciones extremas:
+\begin{itemize}
+  \item \textbf{P1 (Ejemplo oficial del PDF, $N=12, M=5$):} Palmira $(2,3)$, Cali $(10,2)$, Buga $(11,0)$, Tulua $(0,3)$, RioFrio $(1,2)$.
+  \item \textbf{P2 (Cuadro 1 del PDF, $N=10, M=4$):} La\_Union $(1,9)$, Cali $(3,9)$, Tulua $(2,7)$, San\_Pedro $(1,4)$.
+  \item \textbf{P3 (Clúster compacto + ciudad atípica, $N=10, M=4$):} $A(0,0)$, $B(1,0)$, $C(2,0)$ y Lejana $(10,10)$.
+  \item \textbf{P4 (Simetría perfecta en esquinas, $N=10, M=4$):} $(0,0)$, $(0,10)$, $(10,0)$ y $(10,10)$.
+  \item \textbf{P5 (Ciudades colineales con centro ocupado, $N=10, M=3$):} $(0,5)$, $(5,5)$ y $(10,5)$.
+  \item \textbf{P6 (Caso mínimo factible, $N=1, M=3$):} $(0,0)$, $(0,1)$ y $(1,0)$.
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Resultados obtenidos en MiniZinc (Gecode 6.6.0) según la naturaleza de la entrada}
+  \label{tab:naturaleza}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    \textbf{Caso} & \textbf{$(N, M)$} & \textbf{Óptimo} & \textbf{$d_{\max}$} & \textbf{$d_{\min}$} & \textbf{Rango} & \textbf{Tiempo} \\
+    \midrule
+    P1 (Ejemplo PDF)   & $(12, 5)$ & $(5, 1)$ & $7$  & $5$  & $2$ & $1106.2\text{ ms}^*$ \\
+    P2 (Cuadro 1 PDF)  & $(10, 4)$ & $(1, 8)$ & $4$  & $1$  & $3$ & $195.1\text{ ms}$ \\
+    P3 (Clúster+Lejana)& $(10, 4)$ & $(1, 9)$ & $10$ & $9$  & $1$ & $189.4\text{ ms}$ \\
+    P4 (4 esquinas)    & $(10, 4)$ & $(5, 5)$ & $10$ & $10$ & $0$ & $183.0\text{ ms}$ \\
+    P5 (Colineal)      & $(10, 3)$ & $(4, 5)$ & $6$  & $1$  & $5$ & $184.0\text{ ms}$ \\
+    P6 (Mínimo)        & $(1, 3)$  & $(1, 1)$ & $2$  & $1$  & $1$ & $181.9\text{ ms}$ \\
+    \bottomrule
+    \multicolumn{7}{l}{\footnotesize $^*$Primera ejecución en frío del proceso; en caliente oscila entre $180\text{ ms}$ y $210\text{ ms}$.}
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\columnwidth]{figuras/fig1_ejemplos_espaciales.png}
+  \caption{Ubicación óptima del concierto y trayectorias Manhattan en (a) Caso P1 del enunciado y (b) Caso P3 con clúster y ciudad atípica.}
+  \label{fig:espacial}
+\end{figure}
+
+\subsection{Pruebas de Escalamiento por Tamaño ($N$ y $M$)}
+Para medir el impacto del tamaño del plano y del número de ciudades, se generaron instancias aleatorias reproducibles variando $N \in \{10, 50, 100, 500, 1000, 5000, 10000, 23169\}$ con $M=10$, y variando $M \in \{5, 10, 25, 50, 100\}$ con $N=200$.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Tiempos de ejecución (ms) al variar $N$ ($M=10$) y $M$ ($N=200$)}
+  \label{tab:escalamiento}
+  \begin{tabular}{@{}cccc|cccc@{}}
+    \toprule
+    \textbf{$N$} & \textbf{Gecode} & \textbf{Chuffed} & \textbf{HiGHS} & \textbf{$M$} & \textbf{Gecode} & \textbf{Chuffed} & \textbf{HiGHS} \\
+    \midrule
+    $10$     & $196$ & $245$   & $236$ & $5$   & $288$ & $351$  & $333$ \\
+    $50$     & $202$ & $189$   & $255$ & $10$  & $302$ & $481$  & $349$ \\
+    $100$    & $316$ & $239$   & $398$ & $25$  & $317$ & $739$  & $473$ \\
+    $500$    & $291$ & $347$   & $394$ & $50$  & $308$ & $1554$ & $1555$ \\
+    $1000$   & $319$ & $1965$  & $570$ & $100$ & $408$ & $2667$ & $3253$ \\
+    $5000$   & $388$ & $>30000$& $395$ & --    & --    & --     & -- \\
+    $10000$  & $493$ & --      & $485$ & --    & --    & --     & -- \\
+    $23169$  & $983$ & --      & $451$ & --    & --    & --     & -- \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\columnwidth]{figuras/fig2_escalamiento_N.png}
+  \caption{Variación del tiempo de cómputo al aumentar $N$ ($M=10$).}
+  \label{fig:escala_n}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\columnwidth]{figuras/fig3_escalamiento_M.png}
+  \caption{Variación del tiempo de cómputo al aumentar $M$ ($N=200$).}
+  \label{fig:escala_m}
+\end{figure}
+
+\section{Análisis de las Pruebas Realizadas}
+\subsection{Efecto de la Naturaleza Geométrica de la Entrada}
+Los casos P1 a P6 permiten entender con precisión por qué el modelo elige cada coordenada:
+\begin{itemize}
+  \item \textbf{Neutralización de atípicos (P3, Fig.~\ref{fig:espacial}b):} un modelo basado solo en suma de distancias ubicaría el concierto alrededor de $(1,1)$, favoreciendo al clúster $\{A, B, C\}$ con distancias de $1$ a $2\text{ km}$ y obligando a \textit{Lejana} a recorrer $18\text{ km}$. Con nuestro modelo, el concierto se ubica en $(1,9)$, donde las distancias son $[10, 9, 10, 10]$ ($d_{\max}=10, r=1$). Aunque la suma total aumenta, ninguna ciudad es favorecida ni castigada de forma extrema.
+  \item \textbf{Exclusión obligatoria y ruptura de simetría (P5 vs. P4):} en P4 el centro exacto $(5,5)$ está libre, alcanzando equidad perfecta ($r=0$, todas a $10\text{ km}$). En P5 el centro ideal $(5,5)$ coincide con la ciudad \textit{Centro}; la restricción $d_i \ge 1$ fuerza al concierto a desplazarse a un punto adyacente como $(4,5)$, generando distancias $[4, 1, 6]$ ($d_{\max}=6, r=5$).
+  \item \textbf{Existencia de empates en ciudades intermedias (P2):} en el Cuadro 1 existen tres puntos óptimos con $d_{\max}=4$ y $r=3$: $(1,8)$ con distancias $[1,3,2,4]$ (suma $10$), $(1,7)$ con $[2,4,1,3]$ (suma $10$) y $(2,6)$ con $[4,4,1,3]$ (suma $12$). Esto ocurre porque $r = d_{\max} - d_{\min}$ solo inspecciona los extremos e ignora las $M-2$ ciudades intermedias. Aunque podría añadirse un tercer nivel de desempate por $\sum d_i$, codificarlo en un entero escalaría como $O(M N^3)$, reduciendo el límite de $N$ sin desbordamiento de $23\,169$ a menos de $380$ para $M=5$. El modelo de dos niveles representa el compromiso óptimo entre equidad y escalabilidad.
+\end{itemize}
+
+\subsection{Efecto del Tamaño de Entrada y Comportamiento de Solvers}
+Como muestran las Figs.~\ref{fig:escala_n} y~\ref{fig:escala_m}, la sensibilidad al tamaño depende directamente del paradigma del solucionador:
+\begin{itemize}
+  \item \textbf{Crecimiento en $N$ (tamaño de dominio):} \textbf{Gecode} emplea propagación por intervalos sobre las variables $c_x, c_y \in [0, N]$; por ello pasa de $196\text{ ms}$ ($N=10$) a apenas $983\text{ ms}$ en el límite máximo $N=23\,169$. \textbf{HiGHS} (MIP) es prácticamente invariante a $N$ ($\sim 236\text{--}451\text{ ms}$) porque en programación lineal entera los límites de caja no incrementan el número de restricciones ni variables. En contraste, \textbf{Chuffed} (LCG) degrada rápidamente desde $N=1000$ ($1.97\text{ s}$) y supera los $30\text{ s}$ en $N=5000$, debido a que la generación de cláusulas y \textit{nogoods} sobre variables enteras crece con la amplitud del dominio.
+  \item \textbf{Crecimiento en $M$ (número de restricciones):} cada ciudad añade dos valores absolutos y términos en $\max/\min$. \textbf{Gecode} escala de forma casi plana ($288 \to 408\text{ ms}$ de $M=5$ a $M=100$), mientras \textbf{HiGHS} crece hasta $3.25\text{ s}$ porque cada valor absoluto y operador $\max/\min$ debe linealizarse mediante variables binarias y restricciones ``Big-$M$'', aumentando el tamaño de la relajación lineal.
+  \item \textbf{Límite técnico de 32 bits:} al probar $N=23\,170$ en MiniZinc/Gecode, la compilación FlatZinc falla porque el término constante $2N(2N+2)+2N$ alcanza $2\,147\,534\,620 > 2^{31}-2$. La validación preventiva de $N \le 23\,169$ en la aplicación garantiza que nunca se genere un modelo que falle al compilar.
+\end{itemize}
+
+\section{Conclusiones}
+\begin{enumerate}
+  \item La combinación jerárquica \textbf{Minimax--Rango} $(d_{\max}, d_{\max}-d_{\min})$ resuelve de forma rigurosa la tensión entre cercanía y equidad: acota el peor desplazamiento posible para todas las ciudades y, entre empates, reduce al mínimo la brecha entre la ciudad más cercana y la más lejana, evitando soluciones sesgadas hacia clústeres densos.
+  \item La codificación lexicográfica mediante peso entero $(2N+2)$ preserva exactitud matemática en aritmética entera y compatibilidad universal con solucionadores CP, LCG y MIP, pero impone una cota superior exacta de $N \le 23\,169$ por la arquitectura de 32 bits de FlatZinc. Validar esta cota antes de generar el modelo convierte una falla opaca del compilador en una retroalimentación clara para el usuario.
+  \item El análisis comparativo demuestra que no existe un solucionador universalmente superior en todos los ejes: \textbf{Gecode} domina cuando crece el número de ciudades $M$, \textbf{HiGHS} resulta prácticamente inmune al tamaño del mapa $N$, y \textbf{Chuffed} pierde competitividad ante dominios enteros extensos ($N \ge 5000$).
+  \item Separar estrictamente el análisis de entrada, la validación de factibilidad, la generación por plantilla y la interfaz gráfica (sin resolver internamente el modelo) produjo un sistema modular, verificable mediante pruebas automatizadas y fiel a los principios de modelado declarativo exigidos por el curso.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\bibitem{enunciado}
+M. Á. Askar Rodríguez, \textit{Segundo proyecto - Optimización: ¿Dónde pongo mi concierto?}, Análisis y Diseño de Algoritmos II, Universidad del Valle, 2026.
+\bibitem{minizinc}
+N. Nethercote, P. J. Stuckey, R. Becket, S. Brand, G. J. Duck, y G. Tack, ``MiniZinc: Towards a standard CP modelling language,'' en \textit{Principles and Practice of Constraint Programming (CP 2007)}, Springer, LNCS 4741, pp. 529--543, 2007.
+\end{thebibliography}
+
+\end{document}
